@@ -56,6 +56,18 @@ function sortOrders(orders: Order[]): Order[] {
     .sort((a, b) => sortDate(a.due).localeCompare(sortDate(b.due)) || b.index - a.index);
 }
 
+// 납기가 지났거나 오늘(한국 시간)인지 봅니다. 날짜가 없는 주문은 넣지 않습니다.
+function isUrgent(due: string): boolean {
+  const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(due) && due <= today;
+}
+
+// 대시보드는 '품목 · 건명'으로 보내 줍니다.
+function splitItem(text: string): [string, string] {
+  const at = text.indexOf(' · ');
+  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + 3)];
+}
+
 const dateFormatter = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
   weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -113,6 +125,13 @@ body, #root { display: block !important; text-align: left !important; }
 .dg-tv-cell { display: block; width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dg-tv-empty { margin: 0; padding: 12vh 1em; text-align: center; color: #94a3b8; font-size: var(--tv-font); }
 .dg-tv-bottom { position: absolute; bottom: 4px; left: 2vw; right: 2vw; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 1.4em; flex-shrink: 0; color: #94a3b8; font-size: clamp(14px, .95vw, 36px); }
+/* 오늘까지 할 일: 맨 위에 모인 줄을 박스 하나로 묶습니다. */
+.dg-tv-row.urgent td:first-child { border-left: 4px solid #fbbf24; }
+.dg-tv-row.urgent td:last-child { border-right: 4px solid #fbbf24; }
+.dg-tv-row.urgent-first td { border-top: 4px solid #fbbf24; }
+.dg-tv-table tr.urgent-last td { border-bottom: 4px solid #fbbf24; }
+.dg-tv-count.urgent { background: #fbbf24; color: #1e293b; }
+.dg-tv-slash { color: #64748b; margin: 0 .45em; }
 .dg-tv-login { margin: auto; width: min(90%, 560px); display: grid; gap: 18px; font-size: clamp(20px, 1.6vw, 48px); }
 .dg-tv-login input { width: 100%; padding: .6em .8em; border: 2px solid #475569; border-radius: 12px; background: #0f172a; color: #f8fafc; font: inherit; }
 .dg-tv-login input:focus { outline: none; border-color: #60a5fa; }
@@ -269,6 +288,9 @@ function Board({ ticket, onRejected }: { ticket: string; onRejected: () => void 
   }, [ticket]);
 
   const visibleOrders = orders.slice(0, CONFIG.visibleLimit);
+  // 납기순으로 정렬되어 있어 오늘까지 할 일은 항상 맨 위에 이어집니다.
+  const urgentCount = orders.filter((order) => isUrgent(order.due)).length;
+  const urgentVisible = Math.min(urgentCount, visibleOrders.length);
 
   return (
     <>
@@ -281,6 +303,7 @@ function Board({ ticket, onRejected }: { ticket: string; onRejected: () => void 
             <span className="dg-tv-count" aria-label="작업대기 총건수">
               {loaded ? `${orders.length.toLocaleString('ko-KR')}건` : '—건'}
             </span>
+            {urgentCount > 0 && <span className="dg-tv-count urgent">오늘까지 {urgentCount.toLocaleString('ko-KR')}건</span>}
           </div>
           <Clock />
         </header>
@@ -288,16 +311,25 @@ function Board({ ticket, onRejected }: { ticket: string; onRejected: () => void 
           <table className="dg-tv-table" aria-label="작업대기 주문">
             <Columns />
             <thead ref={headerRef}>
-              <tr>{['납기예정일', '상호', '품목', '후가공'].map((label) => <th scope="col" key={label}>{label}</th>)}</tr>
+              <tr>{['납기예정일', '상호', '품목 / 건명', '후가공'].map((label) => <th scope="col" key={label}>{label}</th>)}</tr>
             </thead>
             <tbody>
-              {visibleOrders.map((order) => (
-                <tr className="dg-tv-row" key={order.index}>
-                  {[order.due, order.company, order.item, order.finishing].map((value, column) => (
-                    <td key={column}><span className="dg-tv-cell" title={value}>{value}</span></td>
-                  ))}
-                </tr>
-              ))}
+              {visibleOrders.map((order, row) => {
+                const [item, project] = splitItem(order.item);
+                const className = ['dg-tv-row', row < urgentVisible && 'urgent',
+                  urgentVisible > 0 && row === 0 && 'urgent-first', row === urgentVisible - 1 && 'urgent-last'].filter(Boolean).join(' ');
+                return (
+                  <tr className={className} key={order.index}>
+                    <td><span className="dg-tv-cell">{order.due}</span></td>
+                    <td><span className="dg-tv-cell">{order.company}</span></td>
+                    <td><span className="dg-tv-cell">
+                      {item}
+                      {project && <><span className="dg-tv-slash">/</span>{project}</>}
+                    </span></td>
+                    <td><span className="dg-tv-cell">{order.finishing}</span></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {orders.length === 0 && <p className="dg-tv-empty">
