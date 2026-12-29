@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-// 디자인겟 대시보드와 같은 구글시트입니다.
+// 시트는 비공개이므로 대시보드(Apps Script)가 납기·상호·품목·후가공만 보내 줍니다.
+// TV에서 대시보드 비밀번호를 한 번 넣으면 이 목록만 볼 수 있는 입장권을 받아 그 TV에 저장합니다.
+// 비밀번호는 저장하지 않고, 이 코드에도 적지 않습니다.
 const CONFIG = {
-  sheetId: '1HHT5zM80NA0WDa2Zq71MANTaRMqBt5Smr1Pdvz1x_6w',
-  sheetName: '주문현황',
+  api: import.meta.env.VITE_ORDERS_API ||
+    'https://script.google.com/macros/s/AKfycbyjUEUa-k5VcmPvLNNWO-UPfW5M6qsgYPiga4yHMqVg-p-sQP3CePpRgFniBDWcUGfE/exec',
+  ticketKey: 'designget-tv-ticket',
   refreshMilliseconds: 30_000,
   visibleLimit: 10,
 };
@@ -16,79 +19,41 @@ interface Order {
   finishing: string;
 }
 
-interface SheetResponse {
-  status?: string;
-  table?: {
-    cols: Array<{ label?: string }>;
-    rows: Array<{ c: Array<{ v?: unknown } | null> }>;
-  };
+interface OrdersResponse {
+  ok: boolean;
+  reason?: string;
+  orders?: Order[];
 }
 
-function headerKey(value: string): string {
-  return value.replace(/\s/g, '');
+function readTicket(): string {
+  try { return window.localStorage.getItem(CONFIG.ticketKey) || ''; } catch { return ''; }
 }
 
-function field(record: Record<string, unknown>, names: string[]): string {
-  const keys = Object.keys(record);
-  const exact = names
-    .map((name) => keys.find((key) => headerKey(key) === name))
-    .find(Boolean);
-  const key = exact || keys.find((candidate) =>
-    names.some((name) => headerKey(candidate).includes(name)),
-  );
-  return key ? String(record[key] ?? '').trim() : '';
+function saveTicket(ticket: string) {
+  try { window.localStorage.setItem(CONFIG.ticketKey, ticket); } catch { /* 저장이 막힌 TV는 켤 때마다 넣습니다. */ }
 }
 
-function dateText(value: string): string {
-  // Google gviz 날짜의 월은 0부터 시작합니다.
-  const googleDate = value.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})(?:,|\))/);
-  if (googleDate) {
-    return `${googleDate[1]}-${String(Number(googleDate[2]) + 1).padStart(2, '0')}-${googleDate[3].padStart(2, '0')}`;
+// 비밀번호가 주소에 남지 않도록 본문으로 보냅니다.
+async function requestTicket(pin: string): Promise<string> {
+  let body: { ok?: boolean; ticket?: string; message?: string };
+  try {
+    const response = await fetch(CONFIG.api, { method: 'POST', body: JSON.stringify({ action: 'tv.login', pin }) });
+    body = await response.json();
+  } catch {
+    throw new Error('대시보드에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요.');
   }
-  const ordinary = value.match(/^(\d{4})[.\/-]\s*(\d{1,2})[.\/-]\s*(\d{1,2})/);
-  if (ordinary) {
-    return `${ordinary[1]}-${ordinary[2].padStart(2, '0')}-${ordinary[3].padStart(2, '0')}`;
-  }
-  return value || '-';
+  if (!body.ok || !body.ticket) throw new Error(body.message || '연결하지 못했습니다.');
+  return body.ticket;
 }
 
-function parseOrders(text: string): Order[] {
-  const prefix = 'google.visualization.Query.setResponse(';
-  const start = text.indexOf(prefix);
-  const end = text.lastIndexOf(');');
-  if (start < 0 || end < start + prefix.length) {
-    throw new Error('주문현황 시트 응답을 확인해 주세요.');
-  }
-  const response = JSON.parse(text.slice(start + prefix.length, end)) as SheetResponse;
-  if (response.status === 'error' || !response.table) {
-    throw new Error('주문현황 시트 연결을 확인해 주세요.');
-  }
-  const headers = response.table.cols.map((column) => (column.label || '').trim());
-  if (!headers.some((header) => ['진행상태', '진행', '상태'].includes(headerKey(header)))) {
-    throw new Error('주문현황 시트의 진행상태 열을 확인해 주세요.');
-  }
-
-  const orders: Order[] = [];
-  response.table.rows.forEach((row, index) => {
-    const record: Record<string, unknown> = {};
-    headers.forEach((header, column) => {
-      if (header) record[header] = row.c[column]?.v ?? '';
-    });
-    const status = field(record, ['진행상태', '진행', '상태']);
-    const item = field(record, ['품목', '상품명']);
-    if (!status.includes('대기') || headerKey(item).includes('추첨')) return;
-    const project = field(record, ['주문건명']);
-    orders.push({
-      index,
-      due: dateText(field(record, ['납기예정일', '납기일'])),
-      company: field(record, ['상호', '업체명']) || '-',
-      item: [item, project].filter(Boolean).join(' · ') || '-',
-      finishing: field(record, ['후가공', '비고']) || '-',
-    });
-  });
-
+function sortOrders(orders: Order[]): Order[] {
   const sortDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '9999-99-99';
-  return orders.sort((a, b) => sortDate(a.due).localeCompare(sortDate(b.due)) || b.index - a.index);
+  return orders
+    .map((order) => ({
+      index: order.index, due: order.due || '-', company: order.company || '-',
+      item: order.item || '-', finishing: order.finishing || '-',
+    }))
+    .sort((a, b) => sortDate(a.due).localeCompare(sortDate(b.due)) || b.index - a.index);
 }
 
 const dateFormatter = new Intl.DateTimeFormat('ko-KR', {
@@ -148,6 +113,11 @@ body, #root { display: block !important; text-align: left !important; }
 .dg-tv-cell { display: block; width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dg-tv-empty { margin: 0; padding: 12vh 1em; text-align: center; color: #94a3b8; font-size: var(--tv-font); }
 .dg-tv-bottom { position: absolute; bottom: 4px; left: 2vw; right: 2vw; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 1.4em; flex-shrink: 0; color: #94a3b8; font-size: clamp(14px, .95vw, 36px); }
+.dg-tv-login { margin: auto; width: min(90%, 560px); display: grid; gap: 18px; font-size: clamp(20px, 1.6vw, 48px); }
+.dg-tv-login input { width: 100%; padding: .6em .8em; border: 2px solid #475569; border-radius: 12px; background: #0f172a; color: #f8fafc; font: inherit; }
+.dg-tv-login input:focus { outline: none; border-color: #60a5fa; }
+.dg-tv-login button { padding: .6em; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font: inherit; cursor: pointer; }
+.dg-tv-login button:focus { outline: 4px solid #93c5fd; }
 .dg-tv-error { color: #fbbf24; margin: 0; font-weight: 500; }
 @media (max-width: 850px) {
   .dg-tv { padding: 16px; }
@@ -166,7 +136,47 @@ function Columns() {
   );
 }
 
+function LoginForm({ onEnter }: { onEnter: (ticket: string) => void }) {
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const submit = async () => {
+    if (!pin || busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      onEnter(await requestTicket(pin));
+    } catch (error) {
+      setPin('');
+      setMessage((error as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <style>{STYLES}</style>
+      <main className="dg-tv">
+        <form className="dg-tv-login" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+          <h1>작업 대기 목록</h1>
+          <label htmlFor="tv-pin">대시보드 비밀번호를 넣어 주세요.</label>
+          <input id="tv-pin" type="password" autoFocus autoComplete="off" value={pin} onChange={(event) => setPin(event.target.value)} />
+          <button type="submit" disabled={busy}>{busy ? '확인 중' : '연결'}</button>
+          {message && <p className="dg-tv-error" role="alert">{message}</p>}
+        </form>
+      </main>
+    </>
+  );
+}
+
 export default function App() {
+  const [ticket, setTicket] = useState(readTicket);
+  const change = (value: string) => { saveTicket(value); setTicket(value); };
+  // 대시보드 비밀번호가 바뀌면 입장권이 거절되어 다시 묻습니다.
+  return ticket ? <Board ticket={ticket} onRejected={() => change('')} /> : <LoginForm onEnter={change} />;
+}
+
+function Board({ ticket, onRejected }: { ticket: string; onRejected: () => void }) {
+  const rejectedRef = useRef(onRejected);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -213,17 +223,21 @@ export default function App() {
       inFlight = true;
       const controller = new AbortController();
       activeController = controller;
-      const timeout = window.setTimeout(() => controller.abort(), 15_000);
+      const timeout = window.setTimeout(() => controller.abort(), 25_000);
       try {
-        const query = new URLSearchParams({
-          tqx: 'out:json', headers: '1', sheet: CONFIG.sheetName, _: String(Date.now()),
-        });
         const response = await fetch(
-          `https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?${query}`,
+          `${CONFIG.api}?${new URLSearchParams({ tv: ticket, _: String(Date.now()) })}`,
           { signal: controller.signal, cache: 'no-store' },
         );
-        if (!response.ok) throw new Error('주문현황 시트 연결을 확인해 주세요.');
-        const result = parseOrders(await response.text());
+        if (!response.ok) throw new Error('주문 목록 연결을 확인해 주세요.');
+        const body = await response.json() as OrdersResponse;
+        if (disposed) return;
+        if (!body.ok && body.reason === 'login') {
+          rejectedRef.current();
+          return;
+        }
+        if (!body.ok || !body.orders) throw new Error('주문 목록을 받지 못했습니다.');
+        const result = sortOrders(body.orders);
         if (disposed) return;
         lastUpdated = new Date();
         setOrders(result);
@@ -252,7 +266,7 @@ export default function App() {
       window.removeEventListener('online', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, []);
+  }, [ticket]);
 
   const visibleOrders = orders.slice(0, CONFIG.visibleLimit);
 
@@ -287,7 +301,7 @@ export default function App() {
             </tbody>
           </table>
           {orders.length === 0 && <p className="dg-tv-empty">
-            {loaded ? '작업대기 내역이 없습니다.' : error ? '시트 연결을 확인해 주세요.' : '작업대기 목록을 불러오는 중입니다.'}
+            {loaded ? '작업대기 내역이 없습니다.' : error ? '대시보드 연결을 확인해 주세요.' : '작업대기 목록을 불러오는 중입니다.'}
           </p>}
         </div>
         {error && <footer className="dg-tv-bottom">
