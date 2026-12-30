@@ -1,0 +1,94 @@
+/* 출력실 직원용 화면. 색은 디자인겟 대시보드(흰 바탕)와 같습니다. */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: #f8fafc; color: #0f172a;
+  font: 500 17px/1.45 Pretendard, 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button { font: inherit; font-weight: 700; cursor: pointer; border-radius: 10px; min-height: 48px; padding: 0 18px; white-space: nowrap; color: inherit; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.primary { border: 0; background: #2563eb; color: #fff; }
+.plain { border: 1px solid #cbd5e1; background: #fff; color: #334155; }
+.warning { color: #b45309; }
+
+.login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+.login form { width: min(100%, 400px); display: grid; gap: 14px; }
+.login h1 { font-size: 28px; }
+.login input { width: 100%; min-height: 52px; padding: 0 14px; border: 1px solid #94a3b8; border-radius: 10px; background: #fff; color: inherit; font: inherit; }
+
+.board { max-width: 1500px; margin: 0 auto; padding: 0 24px 110px; }
+.board header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 16px 0 12px; background: #f8fafc; }
+.board nav { display: flex; gap: 8px; }
+.board nav button { border: 1px solid #cbd5e1; background: #fff; color: #475569; font-size: 19px; }
+.board nav button[aria-pressed='true'] { border-color: #2563eb; background: #2563eb; color: #fff; }
+.board nav b { margin-left: 4px; font-variant-numeric: tabular-nums; }
+.urgent-count { padding: 5px 14px; border-radius: 999px; background: #fbbf24; color: #1e293b; font-weight: 700; }
+.empty { padding: 15vh 0; text-align: center; color: #64748b; }
+
+.labels, .order { display: grid; grid-template-columns: 112px minmax(0, 1fr) minmax(0, 2.2fr) 158px; gap: 0 18px; padding: 12px 14px; }
+.ready .labels, .ready .order { grid-template-columns: 112px minmax(0, 1fr) minmax(0, 2.2fr) 124px 158px; }
+.labels { color: #64748b; font-weight: 700; font-size: 15px; padding-block: 6px; }
+.board > ul { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.board > .urgent { border: 4px solid #fbbf24; margin-bottom: 12px; }
+.order { align-items: center; border-bottom: 1px solid #e2e8f0; }
+.order:last-child { border-bottom: 0; }
+.due { font-weight: 700; font-variant-numeric: tabular-nums; }
+.who strong, .who span { display: block; }
+.line { display: grid; grid-template-columns: 1.3fr 1fr 1.2fr 56px; gap: 0 14px; }
+.line > * { min-width: 0; }
+.work .line { padding: 3px 0; }
+.name { font-weight: 700; }
+.qty { font-variant-numeric: tabular-nums; }
+.memo { margin-top: 4px; color: #475569; font-size: 16px; white-space: pre-wrap; }
+.money { text-align: right; }
+.money strong { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
+/* 결제 색은 대시보드의 결제 칸과 같습니다. */
+.pay { display: inline-block; margin-top: 4px; padding: 1px 10px; border: 1px solid; border-radius: 8px; font-size: 15px; font-weight: 700; }
+.pay.unpaid { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.pay.card { background: #ccfbf1; color: #115e59; border-color: #99f6e4; }
+.pay.cash { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+.pay.bank { background: #e0e7ff; color: #3730a3; border-color: #c7d2fe; }
+.actions { display: grid; gap: 8px; }
+.actions .plain { padding: 0 8px; min-height: 40px; font-size: 15px; }
+
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2; width: max-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 20px; border-radius: 12px; background: #1e293b; color: #fff; }
+.toast.alert { background: #fffbeb; color: #78350f; border: 2px solid #f59e0b; }
+.toast button { border: 0; background: transparent; color: #93c5fd; padding: 0 10px; }
+.toast.alert button { color: #1d4ed8; }
+
+dialog { width: min(440px, calc(100% - 32px)); padding: 24px; border: 0; border-radius: 14px; background: #fff; color: inherit; }
+dialog::backdrop { background: rgb(15 23 42 / .5); }
+dialog h2 { font-size: 22px; }
+dialog p { margin-top: 12px; }
+.target { font-weight: 700; }
+.dialog-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin-top: 22px; }
+.dialog-actions.even { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+.total { font-size: 34px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+fieldset { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 8px; color: #475569; }
+.choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.choices button { border: 1px solid #cbd5e1; background: #fff; padding: 0; }
+.choices button[aria-pressed='true'] { border: 2px solid #2563eb; background: #eff6ff; color: #1d4ed8; }
+.wide { width: 100%; margin-top: 20px; min-height: 54px; }
+
+@media (max-width: 900px) {
+  .board { padding-inline: 12px; }
+  .labels { display: none; }
+  .order, .ready .order { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 12px; align-items: start; }
+  .who { order: -1; }
+  .work, .actions, .money { grid-column: 1 / -1; }
+  .money { display: flex; align-items: center; justify-content: space-between; text-align: left; }
+  .money strong { font-size: 22px; }
+  .pay { margin-top: 0; }
+  .work .line { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .actions { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .actions .plain { min-height: 48px; order: -1; }
+}
+@media (max-width: 480px) {
+  .board nav { width: 100%; }
+  .board nav button { flex: 1; padding: 0 8px; font-size: 17px; }
+}
