@@ -1,12 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // 시트는 비공개이므로 대시보드(Apps Script)가 납기·상호·품목·후가공만 보내 줍니다.
-// TV에서 대시보드 비밀번호를 한 번 넣으면 이 목록만 볼 수 있는 입장권을 받아 그 TV에 저장합니다.
-// 비밀번호는 저장하지 않고, 이 코드에도 적지 않습니다.
+// 대표님 결정으로 비밀번호 없이 열립니다. 연락처와 금액은 받지 않습니다.
 const CONFIG = {
   api: import.meta.env.VITE_ORDERS_API ||
     'https://script.google.com/macros/s/AKfycbyjUEUa-k5VcmPvLNNWO-UPfW5M6qsgYPiga4yHMqVg-p-sQP3CePpRgFniBDWcUGfE/exec',
-  ticketKey: 'designget-tv-ticket',
   refreshMilliseconds: 30_000,
   visibleLimit: 10,
 };
@@ -21,29 +19,7 @@ interface Order {
 
 interface OrdersResponse {
   ok: boolean;
-  reason?: string;
   orders?: Order[];
-}
-
-function readTicket(): string {
-  try { return window.localStorage.getItem(CONFIG.ticketKey) || ''; } catch { return ''; }
-}
-
-function saveTicket(ticket: string) {
-  try { window.localStorage.setItem(CONFIG.ticketKey, ticket); } catch { /* 저장이 막힌 TV는 켤 때마다 넣습니다. */ }
-}
-
-// 비밀번호가 주소에 남지 않도록 본문으로 보냅니다.
-async function requestTicket(pin: string): Promise<string> {
-  let body: { ok?: boolean; ticket?: string; message?: string };
-  try {
-    const response = await fetch(CONFIG.api, { method: 'POST', body: JSON.stringify({ action: 'tv.login', pin }) });
-    body = await response.json();
-  } catch {
-    throw new Error('대시보드에 연결하지 못했습니다. 잠시 뒤 다시 해 주세요.');
-  }
-  if (!body.ok || !body.ticket) throw new Error(body.message || '연결하지 못했습니다.');
-  return body.ticket;
 }
 
 function sortOrders(orders: Order[]): Order[] {
@@ -132,11 +108,6 @@ body, #root { display: block !important; text-align: left !important; }
 .dg-tv-table tr.urgent-last td { border-bottom: 4px solid #fbbf24; }
 .dg-tv-count.urgent { background: #fbbf24; color: #1e293b; }
 .dg-tv-slash { color: #64748b; margin: 0 .45em; }
-.dg-tv-login { margin: auto; width: min(90%, 560px); display: grid; gap: 18px; font-size: clamp(20px, 1.6vw, 48px); }
-.dg-tv-login input { width: 100%; padding: .6em .8em; border: 2px solid #475569; border-radius: 12px; background: #0f172a; color: #f8fafc; font: inherit; }
-.dg-tv-login input:focus { outline: none; border-color: #60a5fa; }
-.dg-tv-login button { padding: .6em; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font: inherit; cursor: pointer; }
-.dg-tv-login button:focus { outline: 4px solid #93c5fd; }
 .dg-tv-error { color: #fbbf24; margin: 0; font-weight: 500; }
 @media (max-width: 850px) {
   .dg-tv { padding: 16px; }
@@ -155,47 +126,7 @@ function Columns() {
   );
 }
 
-function LoginForm({ onEnter }: { onEnter: (ticket: string) => void }) {
-  const [pin, setPin] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const submit = async () => {
-    if (!pin || busy) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      onEnter(await requestTicket(pin));
-    } catch (error) {
-      setPin('');
-      setMessage((error as Error).message);
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <style>{STYLES}</style>
-      <main className="dg-tv">
-        <form className="dg-tv-login" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-          <h1>작업 대기 목록</h1>
-          <label htmlFor="tv-pin">대시보드 비밀번호를 넣어 주세요.</label>
-          <input id="tv-pin" type="password" autoFocus autoComplete="off" value={pin} onChange={(event) => setPin(event.target.value)} />
-          <button type="submit" disabled={busy}>{busy ? '확인 중' : '연결'}</button>
-          {message && <p className="dg-tv-error" role="alert">{message}</p>}
-        </form>
-      </main>
-    </>
-  );
-}
-
 export default function App() {
-  const [ticket, setTicket] = useState(readTicket);
-  const change = (value: string) => { saveTicket(value); setTicket(value); };
-  // 대시보드 비밀번호가 바뀌면 입장권이 거절되어 다시 묻습니다.
-  return ticket ? <Board ticket={ticket} onRejected={() => change('')} /> : <LoginForm onEnter={change} />;
-}
-
-function Board({ ticket, onRejected }: { ticket: string; onRejected: () => void }) {
-  const rejectedRef = useRef(onRejected);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -245,16 +176,12 @@ function Board({ ticket, onRejected }: { ticket: string; onRejected: () => void 
       const timeout = window.setTimeout(() => controller.abort(), 25_000);
       try {
         const response = await fetch(
-          `${CONFIG.api}?${new URLSearchParams({ tv: ticket, _: String(Date.now()) })}`,
+          `${CONFIG.api}?${new URLSearchParams({ tv: '1', _: String(Date.now()) })}`,
           { signal: controller.signal, cache: 'no-store' },
         );
         if (!response.ok) throw new Error('주문 목록 연결을 확인해 주세요.');
         const body = await response.json() as OrdersResponse;
         if (disposed) return;
-        if (!body.ok && body.reason === 'login') {
-          rejectedRef.current();
-          return;
-        }
         if (!body.ok || !body.orders) throw new Error('주문 목록을 받지 못했습니다.');
         const result = sortOrders(body.orders);
         if (disposed) return;
@@ -285,7 +212,7 @@ function Board({ ticket, onRejected }: { ticket: string; onRejected: () => void 
       window.removeEventListener('online', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, [ticket]);
+  }, []);
 
   const visibleOrders = orders.slice(0, CONFIG.visibleLimit);
   // 납기순으로 정렬되어 있어 오늘까지 할 일은 항상 맨 위에 이어집니다.
